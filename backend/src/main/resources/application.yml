@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: fashioning
+  config:
+    # Local development fallback: read the root .env file (when started from /backend or from the root).
+    # Real environment variables always win over values from these files.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:./.env[.properties]
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8082}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    issuer: fashioning
+    access-token-ttl: 15m
+    refresh-token-ttl: 14d
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5175}
+  cookie:
+    secure: ${COOKIE_SECURE:false}
+  login-rate-limit:
+    max-failures: 5
+    window: 15m
