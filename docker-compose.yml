@@ -1,0 +1,27 @@
+# Local development database for Fashioning only.
+# The project name, container name and volume are all unique to this project,
+# so it never mixes with other Docker projects on this computer.
+name: fashioning
+
+services:
+  postgres:
+    image: postgres:17
+    container_name: fashioning-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fashioning}
+      POSTGRES_USER: ${POSTGRES_USER:-fashioning}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run node scripts/generate-secrets.mjs --write}"
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - fashioning-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  fashioning-pgdata:
+    name: fashioning-pgdata
