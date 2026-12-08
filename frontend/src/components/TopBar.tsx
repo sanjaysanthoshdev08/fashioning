@@ -63,8 +63,9 @@ function UserMenu({ name, email }: { name: string; email: string }) {
 
   const handleLogout = async () => {
     setOpen(false)
+    // Leave the page first; otherwise the protected-route guard would redirect to /login.
+    navigate('/', { replace: true })
     await logout()
-    navigate('/')
   }
 
   return (
