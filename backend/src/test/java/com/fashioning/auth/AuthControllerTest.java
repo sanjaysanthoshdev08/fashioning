@@ -10,18 +10,29 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import com.fashioning.CapturingEmailSender;
 import com.fashioning.IntegrationTest;
 
 import jakarta.servlet.http.Cookie;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.jayway.jsonpath.JsonPath;
 
 class AuthControllerTest extends IntegrationTest {
+
+    private static final java.util.Random RANDOM = new java.util.Random();
+
+    @Autowired
+    private CapturingEmailSender emails;
 
     private static final String PASSWORD = "correct-horse-1";
 
@@ -129,23 +140,91 @@ class AuthControllerTest extends IntegrationTest {
     // ---------- rate limit ----------
 
     @Test
-    void fiveFailedLoginsBlockTheSixthWith429AndRetryAfter() throws Exception {
+    void tenFailedLoginsBlockTheAddressWith429AndRetryAfter() throws Exception {
         String email = uniqueEmail();
         register(email);
-        for (int i = 0; i < 5; i++) {
-            mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+        String ip = uniqueIp(); // own address, so other tests' failures do not count
+        for (int i = 0; i < 10; i++) {
+            mockMvc.perform(post("/api/v1/auth/login").with(fromIp(ip)).contentType(MediaType.APPLICATION_JSON)
                             .content(loginJson(email, "wrong-password")))
                     .andExpect(status().isUnauthorized());
         }
-        // Even the correct password is refused while blocked.
-        MvcResult blocked = mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content(loginJson(email, PASSWORD)))
+        // Even the correct password is refused while the address is blocked.
+        MvcResult blocked = mockMvc.perform(post("/api/v1/auth/login").with(fromIp(ip))
+                        .contentType(MediaType.APPLICATION_JSON).content(loginJson(email, PASSWORD)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.code").value("TOO_MANY_LOGIN_ATTEMPTS"))
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
                 .andReturn();
         long retryAfter = Long.parseLong(blocked.getResponse().getHeader(HttpHeaders.RETRY_AFTER));
-        assertThat(retryAfter).isBetween(1L, 15L * 60 + 1);
+        assertThat(retryAfter).isBetween(1L, 5L * 60 + 1);
+
+        // A different address is not affected.
+        mockMvc.perform(post("/api/v1/auth/login").with(fromIp(uniqueIp())).contentType(MediaType.APPLICATION_JSON)
+                        .content(loginJson(email, PASSWORD)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void nineFailedLoginsDoNotBlock() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        String ip = uniqueIp();
+        for (int i = 0; i < 9; i++) {
+            mockMvc.perform(post("/api/v1/auth/login").with(fromIp(ip)).contentType(MediaType.APPLICATION_JSON)
+                    .content(loginJson(email, "wrong-password"))).andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post("/api/v1/auth/login").with(fromIp(ip)).contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson(email, PASSWORD))).andExpect(status().isOk());
+    }
+
+    // ---------- forgot / reset password ----------
+
+    @Test
+    void forgotPasswordEmailsLinkAndResetSetsNewPassword() throws Exception {
+        String email = uniqueEmail();
+        Cookie oldSession = refreshCookie(register(email));
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\"}".formatted(email)))
+                .andExpect(status().isAccepted());
+        String token = resetTokenFromEmail(email);
+
+        mockMvc.perform(post("/api/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\",\"newPassword\":\"brand-new-pass-2\"}".formatted(token)))
+                .andExpect(status().isNoContent());
+
+        // New password works, old one does not, and old sessions are logged out.
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson(email, "brand-new-pass-2"))).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson(email, PASSWORD))).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/auth/refresh").cookie(oldSession)).andExpect(status().isUnauthorized());
+
+        // The link works only once.
+        mockMvc.perform(post("/api/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\",\"newPassword\":\"another-pass-3\"}".formatted(token)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESET_TOKEN"));
+    }
+
+    @Test
+    void forgotPasswordForUnknownEmailLooksTheSameAndSendsNothing() throws Exception {
+        String email = uniqueEmail();
+        mockMvc.perform(post("/api/v1/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\"}".formatted(email)))
+                .andExpect(status().isAccepted());
+        assertThat(emails.sentTo(email)).isEmpty();
+    }
+
+    @Test
+    void resetPasswordValidatesInput() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"\",\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("token")))
+                .andExpect(jsonPath("$.fieldErrors[*].field", hasItem("newPassword")));
     }
 
     // ---------- refresh ----------
@@ -223,6 +302,25 @@ class AuthControllerTest extends IntegrationTest {
     }
 
     // ---------- helpers ----------
+
+    private static String uniqueIp() {
+        return "10.%d.%d.%d".formatted(RANDOM.nextInt(256), RANDOM.nextInt(256), 1 + RANDOM.nextInt(254));
+    }
+
+    private static RequestPostProcessor fromIp(String ip) {
+        return request -> {
+            request.setRemoteAddr(ip);
+            return request;
+        };
+    }
+
+    private String resetTokenFromEmail(String email) {
+        var sent = emails.sentTo(email);
+        assertThat(sent).hasSize(1);
+        Matcher matcher = Pattern.compile("reset-password\\?token=([A-Za-z0-9_-]+)").matcher(sent.get(0).body());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
 
     private MvcResult register(String email) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
