@@ -8,7 +8,7 @@ import com.fashioning.auth.AuthDtos.RegisterRequest;
 import com.fashioning.common.error.ApiException;
 import com.fashioning.user.Role;
 import com.fashioning.user.User;
-import com.fashioning.user.UserRepository;
+import com.fashioning.user.UserStore;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -23,14 +23,14 @@ public class AuthService {
     public record Session(User user, String refreshToken) {
     }
 
-    private final UserRepository users;
+    private final UserStore users;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokens;
     private final LoginRateLimiter rateLimiter;
     // Compared against when the email is unknown, so the response time does not reveal which emails exist.
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, RefreshTokenService refreshTokens,
+    public AuthService(UserStore users, PasswordEncoder passwordEncoder, RefreshTokenService refreshTokens,
             LoginRateLimiter rateLimiter) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -40,7 +40,7 @@ public class AuthService {
     }
 
     @Transactional
-    public Session register(RegisterRequest request) {
+    public Session register(RegisterRequest request, ClientInfo client) {
         String email = normalizeEmail(request.email());
         User user;
         try {
@@ -49,22 +49,22 @@ public class AuthService {
         } catch (DuplicateKeyException ex) {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_TAKEN", "An account with this email already exists.");
         }
-        return new Session(user, refreshTokens.issue(user.id()));
+        return new Session(user, refreshTokens.startSession(user.id(), client));
     }
 
-    public Session login(LoginRequest request, String ip) {
+    public Session login(LoginRequest request, ClientInfo client) {
         String email = normalizeEmail(request.email());
-        rateLimiter.checkAllowed(ip, email);
+        rateLimiter.checkAllowed(client.ipAddress());
 
         User user = users.findByEmail(email).orElse(null);
         String hash = user != null ? user.passwordHash() : dummyHash;
         boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
         if (user == null || !passwordMatches) {
-            rateLimiter.recordFailure(ip, email);
+            rateLimiter.recordFailure(client.ipAddress(), email);
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email or password is incorrect.");
         }
-        rateLimiter.reset(ip, email);
-        return new Session(user, refreshTokens.issue(user.id()));
+        rateLimiter.reset(client.ipAddress());
+        return new Session(user, refreshTokens.startSession(user.id(), client));
     }
 
     public Session refresh(String rawRefreshToken) {
@@ -76,7 +76,7 @@ public class AuthService {
     }
 
     public void logout(String rawRefreshToken) {
-        refreshTokens.revoke(rawRefreshToken);
+        refreshTokens.endSession(rawRefreshToken);
     }
 
     public User currentUser(UUID userId) {

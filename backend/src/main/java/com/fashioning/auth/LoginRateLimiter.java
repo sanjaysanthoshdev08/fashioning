@@ -1,72 +1,52 @@
 package com.fashioning.auth;
 
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.Map;
 
 import com.fashioning.common.error.ApiException;
 import com.fashioning.config.AppProperties;
 
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 /**
- * Blocks login for an IP + email pair after too many failed attempts inside a sliding window.
+ * Blocks an IP address for a few minutes after too many failed logins.
  * Failures are stored in the database so the limit survives restarts and works with several instances.
  */
 @Service
 public class LoginRateLimiter {
 
-    private final JdbcTemplate jdbc;
-    private final int maxFailures;
-    private final Duration window;
+    private final FailedLoginStore failedLogins;
+    private final AppProperties.LoginRateLimit settings;
 
-    public LoginRateLimiter(JdbcTemplate jdbc, AppProperties properties) {
-        this.jdbc = jdbc;
-        this.maxFailures = properties.loginRateLimit().maxFailures();
-        this.window = properties.loginRateLimit().window();
+    public LoginRateLimiter(FailedLoginStore failedLogins, AppProperties properties) {
+        this.failedLogins = failedLogins;
+        this.settings = properties.loginRateLimit();
     }
 
-    /** Throws 429 with Retry-After when the pair has reached the failure limit. */
-    public void checkAllowed(String ip, String email) {
-        Instant windowStart = Instant.now().minus(window);
-        // The oldest failure that still counts decides when the next attempt is allowed.
-        var row = jdbc.queryForMap("""
-                SELECT count(*) AS failures, min(attempted_at) AS oldest
-                FROM failed_logins
-                WHERE ip_address = ? AND email = ? AND attempted_at > ?
-                """, ip, email, Timestamp.from(windowStart));
-        long failures = ((Number) row.get("failures")).longValue();
-        if (failures < maxFailures) {
+    /** Throws 429 with Retry-After while the address is blocked. */
+    public void checkAllowed(String ipAddress) {
+        Instant now = Instant.now();
+        var summary = failedLogins.summarize(ipAddress, now.minus(settings.window()));
+        if (summary.count() < settings.maxFailures()) {
             return;
         }
-        Instant oldest = toInstant(row.get("oldest"));
-        long retryAfter = Math.max(1, Duration.between(Instant.now(), oldest.plus(window)).toSeconds() + 1);
-        throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_LOGIN_ATTEMPTS",
-                "Too many failed login attempts. Try again later.",
-                Map.of("Retry-After", Long.toString(retryAfter)));
-    }
-
-    public void recordFailure(String ip, String email) {
-        jdbc.update("INSERT INTO failed_logins (ip_address, email) VALUES (?, ?)", ip, email);
-        // Housekeeping: old rows no longer matter.
-        jdbc.update("DELETE FROM failed_logins WHERE attempted_at < ?", Timestamp.from(Instant.now().minus(window)));
-    }
-
-    public void reset(String ip, String email) {
-        jdbc.update("DELETE FROM failed_logins WHERE ip_address = ? AND email = ?", ip, email);
-    }
-
-    private static Instant toInstant(Object value) {
-        if (value instanceof Timestamp ts) {
-            return ts.toInstant();
+        // Blocked for blockDuration after the latest failure; one more failure after that blocks again.
+        Instant blockedUntil = summary.latest().plus(settings.blockDuration());
+        if (now.isBefore(blockedUntil)) {
+            long retryAfter = Math.max(1, Duration.between(now, blockedUntil).toSeconds() + 1);
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_LOGIN_ATTEMPTS",
+                    "Too many failed login attempts. Try again later.",
+                    Map.of("Retry-After", Long.toString(retryAfter)));
         }
-        if (value instanceof OffsetDateTime odt) {
-            return odt.toInstant();
-        }
-        throw new IllegalStateException("Unexpected timestamp type: " + value);
+    }
+
+    public void recordFailure(String ipAddress, String email) {
+        failedLogins.record(ipAddress, email);
+    }
+
+    public void reset(String ipAddress) {
+        failedLogins.clear(ipAddress);
     }
 }

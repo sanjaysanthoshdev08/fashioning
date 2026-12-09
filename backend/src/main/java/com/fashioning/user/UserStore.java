@@ -10,16 +10,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+/** Data access for the users table. */
 @Repository
-public class UserRepository {
+public class UserStore {
 
     private static final String COLUMNS = "id, email, password_hash, display_name, role, created_at";
 
-    private static final RowMapper<User> ROW_MAPPER = UserRepository::mapRow;
+    private static final RowMapper<User> ROW_MAPPER = UserStore::mapRow;
 
     private final JdbcTemplate jdbc;
 
-    public UserRepository(JdbcTemplate jdbc) {
+    public UserStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -38,6 +39,10 @@ public class UserRepository {
     public Optional<User> findById(UUID id) {
         return jdbc.query("SELECT " + COLUMNS + " FROM users WHERE id = ?", ROW_MAPPER, id)
                 .stream().findFirst();
+    }
+
+    public void updatePassword(UUID id, String passwordHash) {
+        jdbc.update("UPDATE users SET password_hash = ?, updated_at = now() WHERE id = ?", passwordHash, id);
     }
 
     private static User mapRow(ResultSet rs, int rowNum) throws SQLException {

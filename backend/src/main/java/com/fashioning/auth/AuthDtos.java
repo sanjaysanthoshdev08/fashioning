@@ -41,6 +41,22 @@ public final class AuthDtos {
             String password) {
     }
 
+    public record ForgotPasswordRequest(
+            @NotBlank(message = "Email is required.")
+            @Size(max = 254, message = "Email must be at most 254 characters.")
+            String email) {
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank(message = "Reset token is required.")
+            @Size(max = 200, message = "Reset token is too long.")
+            String token,
+
+            @NotBlank(message = "Password is required.")
+            @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters.")
+            String newPassword) {
+    }
+
     public record UserResponse(UUID id, String email, String displayName, String role, Instant createdAt) {
         public static UserResponse from(User user) {
             return new UserResponse(user.id(), user.email(), user.displayName(), user.role().name(), user.createdAt());

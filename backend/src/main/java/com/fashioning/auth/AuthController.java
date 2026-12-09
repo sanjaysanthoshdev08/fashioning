@@ -1,10 +1,13 @@
 package com.fashioning.auth;
 
+import java.util.Map;
 import java.util.UUID;
 
 import com.fashioning.auth.AuthDtos.AuthResponse;
+import com.fashioning.auth.AuthDtos.ForgotPasswordRequest;
 import com.fashioning.auth.AuthDtos.LoginRequest;
 import com.fashioning.auth.AuthDtos.RegisterRequest;
+import com.fashioning.auth.AuthDtos.ResetPasswordRequest;
 import com.fashioning.auth.AuthDtos.UserResponse;
 import com.fashioning.common.error.ApiException;
 
@@ -28,24 +31,26 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
     private final AccessTokenService accessTokens;
     private final RefreshTokenCookie cookie;
 
-    public AuthController(AuthService authService, AccessTokenService accessTokens, RefreshTokenCookie cookie) {
+    public AuthController(AuthService authService, PasswordResetService passwordResetService,
+            AccessTokenService accessTokens, RefreshTokenCookie cookie) {
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
         this.accessTokens = accessTokens;
         this.cookie = cookie;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return sessionResponse(HttpStatus.CREATED, authService.register(request));
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        return sessionResponse(HttpStatus.CREATED, authService.register(request, ClientInfo.from(http)));
     }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        // Uses the direct client address. Behind a reverse proxy, configure forwarded headers before relying on this.
-        return sessionResponse(HttpStatus.OK, authService.login(request, http.getRemoteAddr()));
+        return sessionResponse(HttpStatus.OK, authService.login(request, ClientInfo.from(http)));
     }
 
     @PostMapping("/refresh")
@@ -60,7 +65,7 @@ public class AuthController {
         } catch (ApiException ex) {
             // Clear a cookie that no longer works, so the browser stops sending it.
             throw new ApiException(ex.getStatus(), ex.getCode(), ex.getMessage(),
-                    java.util.Map.of(HttpHeaders.SET_COOKIE, cookie.clear().toString()));
+                    Map.of(HttpHeaders.SET_COOKIE, cookie.clear().toString()));
         }
     }
 
@@ -71,6 +76,19 @@ public class AuthController {
             authService.logout(refreshToken);
         }
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie.clear().toString()).build();
+    }
+
+    /** Always 202, whether or not the email exists, so the answer does not reveal registered emails. */
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.requestReset(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request.token(), request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")
