@@ -1,6 +1,10 @@
-# Local development database for Fashioning only.
-# The project name, container name and volume are all unique to this project,
-# so it never mixes with other Docker projects on this computer.
+# Fashioning only. The project name, container names, image names and volume are all unique to this
+# project, so it never mixes with other Docker projects on this computer.
+#
+#   docker compose up -d                       -> PostgreSQL only (normal local development)
+#   docker compose --profile app up -d --build -> PostgreSQL + backend + frontend in containers
+#
+# This file is for local use. It does not deploy anything.
 name: fashioning
 
 services:
@@ -11,7 +15,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-fashioning}
       POSTGRES_USER: ${POSTGRES_USER:-fashioning}
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run node scripts/generate-secrets.mjs --write}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env - run node scripts/make-secrets.js --write}"
     ports:
       - "${POSTGRES_PORT:-5434}:5432"
     volumes:
@@ -21,6 +25,38 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  backend:
+    profiles: ["app"]
+    build: ./backend
+    image: fashioning-backend:local
+    container_name: fashioning-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Inside Docker the database is reached by its service name, not localhost.
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fashioning}
+      SERVER_PORT: "8082"
+      APP_BASE_URL: http://localhost:${FRONTEND_PORT:-5176}
+      CORS_ALLOWED_ORIGINS: http://localhost:${FRONTEND_PORT:-5176}
+    ports:
+      - "${BACKEND_PORT:-8082}:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    image: fashioning-frontend:local
+    container_name: fashioning-frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8082
+    ports:
+      - "${FRONTEND_PORT:-5176}:4000"
+    depends_on:
+      - backend
 
 volumes:
   fashioning-pgdata:
