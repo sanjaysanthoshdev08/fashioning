@@ -33,12 +33,10 @@ if (overridden.length) {
   console.log(`Using .env instead of these Windows/shell variables: ${overridden.join(', ')}`);
 }
 
-const isWindows = process.platform === 'win32';
-const command = isWindows ? 'mvnw.cmd' : './mvnw';
-const child = spawn(command, ['spring-boot:run'], {
-  cwd: join(root, 'backend'),
-  env,
-  stdio: 'inherit',
-  shell: isWindows, // .cmd files need a shell on Windows
-});
+// On Windows a .cmd file must be run through cmd.exe; ".\" because cmd may not search the current folder.
+const [command, args] =
+  process.platform === 'win32'
+    ? ['cmd.exe', ['/d', '/c', '.\\mvnw.cmd', 'spring-boot:run']]
+    : ['./mvnw', ['spring-boot:run']];
+const child = spawn(command, args, { cwd: join(root, 'backend'), env, stdio: 'inherit' });
 child.on('exit', (code) => process.exit(code ?? 1));

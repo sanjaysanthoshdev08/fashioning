@@ -5,7 +5,8 @@ export const authFormStyles = `
   h1 { font-family: var(--font-display); font-weight: 400; font-size: 2rem; margin: 0; }
   .subtitle { color: var(--muted); margin: 0.25rem 0 1.5rem; font-size: 0.9rem; }
   form { display: grid; gap: 1rem; }
-  label { display: grid; gap: 0.35rem; font-size: 0.875rem; font-weight: 500; }
+  .field { display: grid; gap: 0.35rem; }
+  label { font-size: 0.875rem; font-weight: 500; }
   input { font: inherit; font-weight: 400; padding: 0.65rem 0.85rem; border: 1px solid #d4d4d8;
     border-radius: 0.75rem; background: #fff; }
   input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px #e4e4e7; }

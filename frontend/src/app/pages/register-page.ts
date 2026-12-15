@@ -22,22 +22,22 @@ const CLIENT_MESSAGES: Record<Field, string> = {
       <p class="subtitle">Join Fashioning in a few seconds.</p>
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @if (error()) { <div class="alert" role="alert">{{ error() }}</div> }
-        <label>
-          Name
-          <input formControlName="displayName" autocomplete="name" [class.invalid]="message('displayName')" />
+        <div class="field">
+          <label for="f-displayName">Name</label>
+          <input id="f-displayName" formControlName="displayName" autocomplete="name" [class.invalid]="message('displayName')" />
           @if (message('displayName'); as m) { <span class="field-error">{{ m }}</span> }
-        </label>
-        <label>
-          Email
-          <input type="email" formControlName="email" autocomplete="email" [class.invalid]="message('email')" />
+        </div>
+        <div class="field">
+          <label for="f-email">Email</label>
+          <input id="f-email" type="email" formControlName="email" autocomplete="email" [class.invalid]="message('email')" />
           @if (message('email'); as m) { <span class="field-error">{{ m }}</span> }
-        </label>
-        <label>
-          Password
-          <input type="password" formControlName="password" autocomplete="new-password"
+        </div>
+        <div class="field">
+          <label for="f-password">Password</label>
+          <input id="f-password" type="password" formControlName="password" autocomplete="new-password"
                  placeholder="At least 8 characters" [class.invalid]="message('password')" />
           @if (message('password'); as m) { <span class="field-error">{{ m }}</span> }
-        </label>
+        </div>
         <button type="submit" class="button wide" [disabled]="busy()">
           {{ busy() ? 'Creating account…' : 'Create account' }}
         </button>

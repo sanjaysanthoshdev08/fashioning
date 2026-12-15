@@ -14,17 +14,17 @@ import { authFormStyles } from './auth-form.styles';
       <p class="subtitle">Welcome back to Fashioning.</p>
       <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @if (error()) { <div class="alert" role="alert">{{ error() }}</div> }
-        <label>
-          Email
-          <input type="email" formControlName="email" autocomplete="email" [class.invalid]="showError('email')" />
+        <div class="field">
+          <label for="f-email">Email</label>
+          <input id="f-email" type="email" formControlName="email" autocomplete="email" [class.invalid]="showError('email')" />
           @if (showError('email')) { <span class="field-error">Enter your email address.</span> }
-        </label>
-        <label>
-          Password
-          <input type="password" formControlName="password" autocomplete="current-password"
+        </div>
+        <div class="field">
+          <label for="f-password">Password</label>
+          <input id="f-password" type="password" formControlName="password" autocomplete="current-password"
                  [class.invalid]="showError('password')" />
           @if (showError('password')) { <span class="field-error">Enter your password.</span> }
-        </label>
+        </div>
         <div class="row"><a routerLink="/forgot-password">Forgot password?</a></div>
         <button type="submit" class="button wide" [disabled]="busy()">{{ busy() ? 'Logging in…' : 'Log in' }}</button>
       </form>

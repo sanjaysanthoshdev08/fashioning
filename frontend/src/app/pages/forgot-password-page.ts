@@ -19,11 +19,11 @@ import { authFormStyles } from './auth-form.styles';
       } @else {
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           @if (error()) { <div class="alert" role="alert">{{ error() }}</div> }
-          <label>
-            Email
-            <input type="email" formControlName="email" autocomplete="email" [class.invalid]="invalid()" />
+          <div class="field">
+            <label for="f-email">Email</label>
+            <input id="f-email" type="email" formControlName="email" autocomplete="email" [class.invalid]="invalid()" />
             @if (invalid()) { <span class="field-error">Enter a valid email address.</span> }
-          </label>
+          </div>
           <button type="submit" class="button wide" [disabled]="busy()">{{ busy() ? 'Sending…' : 'Send reset link' }}</button>
         </form>
       }

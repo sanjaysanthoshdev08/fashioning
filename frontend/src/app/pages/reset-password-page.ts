@@ -21,11 +21,11 @@ import { authFormStyles } from './auth-form.styles';
       } @else {
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           @if (error()) { <div class="alert" role="alert">{{ error() }}</div> }
-          <label>
-            New password
-            <input type="password" formControlName="password" autocomplete="new-password" [class.invalid]="invalid()" />
+          <div class="field">
+            <label for="f-password">New password</label>
+            <input id="f-password" type="password" formControlName="password" autocomplete="new-password" [class.invalid]="invalid()" />
             @if (invalid()) { <span class="field-error">Password must be 8 to 72 characters.</span> }
-          </label>
+          </div>
           <button type="submit" class="button wide" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save new password' }}</button>
         </form>
       }
