@@ -218,6 +218,16 @@ class AuthControllerTest extends IntegrationTest {
     }
 
     @Test
+    void forgotPasswordAnswersTheSameWhenEmailSendingFails() throws Exception {
+        String email = uniqueEmail();
+        register(email);
+        emails.failNextSend();
+        mockMvc.perform(post("/api/v1/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\"}".formatted(email)))
+                .andExpect(status().isAccepted());
+    }
+
+    @Test
     void resetPasswordValidatesInput() throws Exception {
         mockMvc.perform(post("/api/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"\",\"newPassword\":\"short\"}"))

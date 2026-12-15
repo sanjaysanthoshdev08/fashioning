@@ -13,7 +13,7 @@ Foundation for the Fashioning website: secure accounts, a protected dashboard an
 ```powershell
 node scripts/make-secrets.js --write                 # once: creates .env with strong secrets
 docker compose up -d                                 # start PostgreSQL
-cd backend; .\mvnw.cmd spring-boot:run               # terminal 1: backend
+node scripts/run-backend.js                          # terminal 1: backend (uses .env)
 cd frontend; npm.cmd install; npx ng serve           # terminal 2: frontend
 ```
 

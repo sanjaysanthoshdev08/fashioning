@@ -29,8 +29,9 @@
    ```
 3. Start the backend (Flyway creates and updates the tables automatically):
    ```powershell
-   cd backend; .\mvnw.cmd spring-boot:run
+   node scripts/run-backend.js
    ```
+   This uses Fashioning's own `.env` values, even when Windows has variables with the same names (for example `JWT_SECRET` or `SPRING_MAIL_HOST` from another project). This computer has such variables, so always start the backend this way. Plain `.\mvnw.cmd spring-boot:run` would pick up the other project's values.
    Check http://localhost:8082/api/v1/health. It should show `{"status":"UP","database":"UP"}`.
 4. Start the frontend in a second terminal:
    ```powershell
@@ -72,6 +73,7 @@ docker compose down          # remove the containers (data is kept in the volume
 
 ## Troubleshooting
 
+- **Emails try to use the wrong SMTP server, or logins look odd:** Windows variables from another project are being used. Start the backend with `node scripts/run-backend.js`. Docker containers are not affected, because they only get values from `.env`.
 - **Docker error mentioning `sailor-ingest.sock` or `engine.sock ... cannot be accessed by the system`:** quit Docker Desktop, rename `%LOCALAPPDATA%\Docker\run` and `%LOCALAPPDATA%\docker-secrets-engine` to `*.old`, then start Docker again.
 - **`invalid value for parameter "TimeZone"`:** the backend must run in UTC. This is already set in `main()`, the Maven config and the Dockerfile.
 - **Port already in use:** change it in `.env`, and for `ng serve` also in `frontend/angular.json`.

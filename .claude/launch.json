@@ -4,7 +4,7 @@
     {
       "name": "fashioning-frontend",
       "runtimeExecutable": "npm.cmd",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": ["--prefix", "frontend", "start"],
       "port": 5175
     }
   ]
