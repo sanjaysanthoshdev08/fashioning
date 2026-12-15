@@ -5,6 +5,7 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
+import { createProxyMiddleware } from 'http-proxy-middleware';
 import { join } from 'node:path';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -13,16 +14,20 @@ const app = express();
 const angularApp = new AngularNodeAppEngine();
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Forward /api calls to the Spring Boot backend, so the browser talks to one address
+ * (same origin = the refresh-token cookie works without CORS). In development `ng serve`
+ * uses proxy.conf.json instead.
  */
+const backendUrl = process.env['BACKEND_URL'] || 'http://localhost:8082';
+app.use(
+  '/api',
+  createProxyMiddleware({
+    target: backendUrl,
+    changeOrigin: false,
+    // Express strips the "/api" mount path; put it back.
+    pathRewrite: (path) => `/api${path}`,
+  }),
+);
 
 /**
  * Serve static files from /browser
