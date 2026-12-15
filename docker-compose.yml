@@ -53,6 +53,8 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8082
+      # Host names the SSR server accepts (protection against request forgery). Add the real domain when deploying.
+      NG_ALLOWED_HOSTS: ${NG_ALLOWED_HOSTS:-localhost}
     ports:
       - "${FRONTEND_PORT:-5176}:4000"
     depends_on:

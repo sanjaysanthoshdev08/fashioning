@@ -14,7 +14,7 @@ Deployment is a separate, later step. Nothing in this project deploys by itself.
 - [ ] `APP_BASE_URL` and `CORS_ALLOWED_ORIGINS` set to the real `https://` address.
 - [ ] `COOKIE_SECURE=true`.
 - [ ] SMTP set: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `MAIL_FROM` (the sender domain verified at the mail provider, e.g. Brevo).
-- [ ] The frontend container gets `BACKEND_URL` (the backend's internal address).
+- [ ] The frontend container gets `BACKEND_URL` (the backend's internal address) and `NG_ALLOWED_HOSTS` (the real domain, e.g. `fashioning.com,www.fashioning.com`). Without it, Angular SSR answers 400 for that domain.
 
 ## Network
 - [ ] Only the frontend (or a reverse proxy in front of it) is public, on HTTPS port 443.
