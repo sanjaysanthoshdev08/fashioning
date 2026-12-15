@@ -2,81 +2,76 @@
 
 ## Needs
 
-- Java 21, Node.js 22+ (tested with 24), Docker Desktop, Git.
-- Maven is not needed: use the wrapper `backend\mvnw.cmd`.
+- Java 21, Node.js 22 or newer, Docker Desktop, Git.
+- Maven is not needed: use `backend\mvnw.cmd`.
 
-> PowerShell blocks `npm`/`npx` scripts on this computer. Always type `npm.cmd` / `npx.cmd`.
+> PowerShell blocks npm scripts on this computer. Use `npx ...` / `npm.cmd ...` or `node ...` commands.
 
 ## Ports (chosen to avoid other projects)
 
-| Service    | Port |
-|------------|------|
-| PostgreSQL | 5434 |
-| Backend    | 8082 |
-| Frontend   | 5175 |
+| Service                      | Port |
+|------------------------------|------|
+| PostgreSQL                   | 5434 |
+| Backend                      | 8082 |
+| Frontend (`ng serve`)        | 5175 |
+| Frontend container (Docker)  | 5176 |
 
 ## First time
 
 1. Create `.env` with strong secrets:
    ```powershell
-   node scripts/generate-secrets.mjs --write
+   node scripts/make-secrets.js --write
    ```
-   (`--force` overwrites an existing `.env`. Do this only before the database is created, or the old DB password stops working.)
+   If `.env` already exists and `.env.example` got new settings, run `node scripts/make-secrets.js --update`. It adds only the missing lines and keeps your secrets.
 2. Start the database:
    ```powershell
    docker compose up -d
    ```
-   The compose project, container (`fashioning-postgres`) and volume (`fashioning-pgdata`) all belong to this project only.
-3. Start the backend (Flyway creates the tables automatically):
+3. Start the backend (Flyway creates and updates the tables automatically):
    ```powershell
    cd backend; .\mvnw.cmd spring-boot:run
    ```
-   Check: http://localhost:8082/api/v1/health → `{"status":"UP","database":"UP"}`
+   Check http://localhost:8082/api/v1/health. It should show `{"status":"UP","database":"UP"}`.
 4. Start the frontend in a second terminal:
    ```powershell
-   cd frontend; npm.cmd install; npm.cmd run dev
+   cd frontend; npm.cmd install; npx ng serve
    ```
-   Open http://localhost:5175.
+   Open http://localhost:5175. `ng serve` forwards `/api` to the backend (`frontend/proxy.conf.json`).
+
+## Everything in Docker (optional)
+
+```powershell
+docker compose --profile app up -d --build
+```
+
+This starts PostgreSQL, the backend (port 8082) and the frontend SSR server (http://localhost:5176). Stop the locally running backend first, because both use port 8082. This runs on your computer only and deploys nothing.
 
 ## Configuration
 
-Only environment variables. The backend also reads the root `.env` file as a fallback for local development; real environment variables win.
+Settings come only from environment variables. The backend also reads the root `.env` file as a fallback for local development. Real environment variables always win.
 
-| Variable               | Meaning                                         |
-|------------------------|-------------------------------------------------|
-| `DB_URL`               | JDBC URL, e.g. `jdbc:postgresql://localhost:5434/fashioning` |
-| `DB_USERNAME` / `DB_PASSWORD` | database login                           |
-| `JWT_SECRET`           | Base64 of at least 32 random bytes              |
-| `SERVER_PORT`          | backend port (default 8082)                     |
-| `CORS_ALLOWED_ORIGINS` | comma-separated browser origins (default `http://localhost:5175`) |
-| `COOKIE_SECURE`        | `true` when served over HTTPS                   |
-| `POSTGRES_*`           | used by `docker-compose.yml` for the container  |
+| Variable | Meaning |
+|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | database connection |
+| `JWT_SECRET` | Base64 of at least 32 random bytes |
+| `APP_BASE_URL` | public website address, used in email links |
+| `CORS_ALLOWED_ORIGINS` | allowed browser origins (comma-separated) |
+| `COOKIE_SECURE` | `true` when served over HTTPS |
+| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | SMTP server (e.g. Brevo `smtp-relay.brevo.com`, port 587) |
+| `MAIL_FROM` | sender address of emails |
+| `POSTGRES_*`, `BACKEND_PORT`, `FRONTEND_PORT` | used by `docker-compose.yml` |
 
-The frontend calls `/api/...` on its own address; Vite forwards it to the backend (see `frontend/vite.config.ts`). To call another backend directly, set `VITE_API_BASE_URL`.
-
-## Tests
-
-```powershell
-cd backend; .\mvnw.cmd test          # needs Docker running (Testcontainers starts a throwaway PostgreSQL)
-cd frontend; npm.cmd test            # Vitest
-cd frontend; npm.cmd run lint        # oxlint
-cd frontend; npm.cmd run build       # type check + production build
-```
+**Email:** when `SPRING_MAIL_HOST` is empty, emails are not sent. They are written to the backend log, so password reset links can still be tested locally.
 
 ## Useful commands
 
 ```powershell
-docker compose stop          # stop the database (data is kept)
-docker compose down          # remove the container (data is kept in the volume)
-docker compose down -v       # also delete this project's data volume
+docker compose stop          # stop the containers (data is kept)
+docker compose down          # remove the containers (data is kept in the volume)
 ```
-
-## Local test account
-
-Created while verifying the setup (local database only): `maya@fashioning.test` / `LocalTest-2026!`.
 
 ## Troubleshooting
 
-- **Docker error mentioning `sailor-ingest.sock` or `engine.sock ... cannot be accessed by the system`:** quit Docker Desktop, rename `%LOCALAPPDATA%\Docker\run` and `%LOCALAPPDATA%\docker-secrets-engine` to `*.old`, start Docker again.
-- **`invalid value for parameter "TimeZone"`:** the backend must run in UTC. `main()` and the Maven config already set this; if you start it another way, add `-Duser.timezone=UTC`.
-- **Port already in use:** change the port in `.env` (`POSTGRES_PORT`, `SERVER_PORT`) and in `frontend/vite.config.ts`.
+- **Docker error mentioning `sailor-ingest.sock` or `engine.sock ... cannot be accessed by the system`:** quit Docker Desktop, rename `%LOCALAPPDATA%\Docker\run` and `%LOCALAPPDATA%\docker-secrets-engine` to `*.old`, then start Docker again.
+- **`invalid value for parameter "TimeZone"`:** the backend must run in UTC. This is already set in `main()`, the Maven config and the Dockerfile.
+- **Port already in use:** change it in `.env`, and for `ng serve` also in `frontend/angular.json`.
